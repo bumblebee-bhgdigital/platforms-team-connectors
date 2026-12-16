@@ -106,7 +106,7 @@
             <x-slot name="footer">
                 <div class="flex justify-end gap-3">
                     <x-nx-button variant="ghost" wire:click="$set('showCreate', false)">Abbrechen</x-nx-button>
-                    <x-nx-button variant="primary" wire:click="createChannel" @if(empty($connectionOptions)) disabled @endif>Speichern</x-nx-button>
+                    <x-nx-button variant="primary" wire:click="createChannel" :disabled="empty($connectionOptions)">Speichern</x-nx-button>
                 </div>
             </x-slot>
         </x-nx-modal>
