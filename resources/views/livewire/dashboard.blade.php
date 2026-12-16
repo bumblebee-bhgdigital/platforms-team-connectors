@@ -1,163 +1,128 @@
 {{--
-    Dashboard View — leeres, aber voll funktionsfähiges Grundgerüst (nx-Design-System)
-
-    Zeigt die Standard-Page-Shell eines Moduls:
-    - Navbar + Actionbar (Breadcrumbs + genau 1 primäre Aktion)
-    - Content-Bereich (x-ui-page-container)
-    - Linke Sidebar  (sidebar-Slot,  storeKey "sidebarOpen")
-    - Rechte Sidebar (activity-Slot, storeKey "activityOpen", side="right")
-
-    ─────────────────────────────────────────────────────────────────────────
-    DESIGN: Dieses Modul nutzt das plattformweite nx-Design-System (Notion-Look).
-    - Rahmen/Shell bleiben x-ui-* (bereits auf nx-Tokens, „Eimer 1").
-    - Inhalt baut ausschließlich mit x-nx-* Komponenten + var(--nx-*) Tokens.
-    - KEINE var(--ui-*)/ENV-Farben, keine Gradients, keine Schatten (außer Popover/Modal).
-    - Kanonische Referenz: ui-tailwind/docs/nx-design-system.md und dieses Modul.
-    ─────────────────────────────────────────────────────────────────────────
-
-    Der Content startet bewusst LEER (x-nx-empty). Ersetze ihn durch deine Inhalte.
-    Unten steht ein auskommentierter Referenzblock mit den nx-Bausteinen zum Kopieren.
+    Team Connectors — Dashboard (nx-Design-System)
+    Übersicht team-besessener Kommunikationskanäle: Kennzahlen, Kanäle, letzte Nachrichten.
 --}}
 
 <x-ui-page>
-    {{-- Navbar --}}
     <x-slot name="navbar">
         <x-ui-page-navbar title="Team Connectors" />
     </x-slot>
 
-    {{--
-        Actionbar = Seitenkopf-Navigation.
-        Links: Breadcrumb. Rechts (default-Slot): Aktionen.
-        Konvention: genau 1 Aktion → sichtbarer x-nx-button; ≥2 → ein x-nx-dropdown.
-    --}}
     <x-slot name="actionbar">
         <x-ui-page-actionbar :breadcrumbs="[
             ['label' => 'Team Connectors', 'icon' => 'cube'],
         ]">
-            <x-nx-button variant="primary" size="sm" wire:click="$refresh">
+            <x-nx-button variant="primary" size="sm" :href="route('team-connectors.connections.index')">
                 @svg('heroicon-o-plus', 'w-4 h-4')
-                <span>Neu</span>
+                <span>Verbindung</span>
             </x-nx-button>
         </x-ui-page-actionbar>
     </x-slot>
 
-    {{--
-        Hauptinhalt. width="contained" (max-w 1200, linksbündig) für
-        Dashboards/Listen/Formulare; "full" für Kanban/Canvas/breite Tabellen.
-    --}}
     <x-ui-page-container width="contained" spacing="space-y-6">
-        <x-nx-card>
-            <x-nx-empty icon="heroicon-o-cube">
-                Leeres Modul-Grundgerüst mit funktionsfähiger Page-Shell.
-                Diesen Content-Bereich durch deine Inhalte ersetzen.
-                <x-slot name="action">
-                    <x-nx-button variant="secondary" size="sm" wire:click="$refresh">
-                        Loslegen
-                    </x-nx-button>
-                </x-slot>
-            </x-nx-empty>
-        </x-nx-card>
+        <x-nx-stat-grid :cols="4">
+            <x-nx-stat label="Verbindungen" :value="$stats['connections']" icon="heroicon-o-link" />
+            <x-nx-stat label="Aktive Kanäle" :value="$stats['channels']" icon="heroicon-o-signal" accent="var(--nx-success)" />
+            <x-nx-stat label="Eingehend" :value="$stats['inbound']" icon="heroicon-o-arrow-down-tray" />
+            <x-nx-stat label="Ausgehend" :value="$stats['outbound']" icon="heroicon-o-arrow-up-tray" />
+        </x-nx-stat-grid>
 
-        {{--
-            ══════════════════════════════════════════════════════════════════
-            nx-BAUSTEIN-REFERENZ (auskommentiert) — kopieren & anpassen.
-            Volle Prop-Liste je Komponente: Docblock in
-            ui-tailwind/resources/views/components-nx/<name>.blade.php.
-            WICHTIG: Blade-Kommentare NICHT verschachteln — dieser Block ist EIN
-            Kommentar; innere Labels stehen daher als Klartext-Zeilen (>> …).
-            ══════════════════════════════════════════════════════════════════
-
-            >> Kennzahlen: KPI-Icon trägt Semantikfarbe, sonst neutral
-            <x-nx-stat-grid :cols="4">
-                <x-nx-stat label="Gesamt"   :value="$stats['total']"  icon="heroicon-o-cube" />
-                <x-nx-stat label="Aktiv"    :value="$stats['active']" icon="heroicon-o-check-circle" accent="var(--nx-success)" />
-                <x-nx-stat label="Offen"    :value="$stats['open']"   icon="heroicon-o-inbox" accent="var(--nx-warning)" hint="warten" />
-                <x-nx-stat label="Fehler"   :value="$stats['error']"  icon="heroicon-o-x-circle" accent="var(--nx-danger)" />
-            </x-nx-stat-grid>
-
-            >> Section = ruhiger Kopf über einem Container
-            <x-nx-section icon="heroicon-o-list-bullet" title="Einträge" :hint="$entities->count()"
-                          description="Register-artige Daten → Tabelle; Entitäten mit Identität → Liste">
-                <x-slot name="action">
-                    <x-nx-button variant="ghost" size="sm" :href="route('team-connectors.entities.index')">Alle</x-nx-button>
-                </x-slot>
-
-                >> TABELLE = Register/Ledger: gleichförmige Datensätze, spaltenweise vergleichen/sortieren
+        <x-nx-section icon="heroicon-o-signal" title="Kanäle" :hint="$channels->count()"
+                      description="Team-besessene Kanäle mit Absender und Bindung an einen Konsumenten.">
+            @if($channels->isEmpty())
+                <x-nx-card>
+                    <x-nx-empty icon="heroicon-o-signal">
+                        Noch keine Kanäle. Lege zuerst eine Verbindung an.
+                        <x-slot name="action">
+                            <x-nx-button variant="secondary" size="sm" :href="route('team-connectors.connections.index')">
+                                Zu den Verbindungen
+                            </x-nx-button>
+                        </x-slot>
+                    </x-nx-empty>
+                </x-nx-card>
+            @else
                 <x-nx-card flush>
                     <x-nx-table>
                         <x-nx-table-header>
                             <x-nx-table-header-cell>Name</x-nx-table-header-cell>
-                            <x-nx-table-header-cell align="right">Datum</x-nx-table-header-cell>
+                            <x-nx-table-header-cell>Typ</x-nx-table-header-cell>
+                            <x-nx-table-header-cell>Absender</x-nx-table-header-cell>
+                            <x-nx-table-header-cell>Bindung</x-nx-table-header-cell>
                             <x-nx-table-header-cell>Status</x-nx-table-header-cell>
                         </x-nx-table-header>
                         <x-nx-table-body>
-                            @foreach($entities as $entity)
-                                <x-nx-table-row :href="route('team-connectors.entities.show', $entity)">
-                                    <x-nx-table-cell>{{ $entity->name }}</x-nx-table-cell>
-                                    <x-nx-table-cell align="right">{{ $entity->created_at->format('d.m.Y') }}</x-nx-table-cell>
-                                    <x-nx-table-cell><x-nx-badge variant="success" dot>Aktiv</x-nx-badge></x-nx-table-cell>
+                            @foreach($channels as $channel)
+                                <x-nx-table-row>
+                                    <x-nx-table-cell>{{ $channel->name }}</x-nx-table-cell>
+                                    <x-nx-table-cell>{{ $channel->type }}</x-nx-table-cell>
+                                    <x-nx-table-cell>{{ $channel->sender_identifier ?: '—' }}</x-nx-table-cell>
+                                    <x-nx-table-cell>
+                                        @forelse($channel->bindings as $binding)
+                                            <x-nx-badge variant="info" dot>{{ $binding->consumer_key }}</x-nx-badge>
+                                        @empty
+                                            <span class="text-[color:var(--nx-faint)]">—</span>
+                                        @endforelse
+                                    </x-nx-table-cell>
+                                    <x-nx-table-cell>
+                                        @if($channel->is_active)
+                                            <x-nx-badge variant="success" dot>aktiv</x-nx-badge>
+                                        @else
+                                            <x-nx-badge variant="neutral" dot>inaktiv</x-nx-badge>
+                                        @endif
+                                    </x-nx-table-cell>
                                 </x-nx-table-row>
                             @endforeach
                         </x-nx-table-body>
                     </x-nx-table>
                 </x-nx-card>
+            @endif
+        </x-nx-section>
 
-                >> LISTE = Katalog/Entitäten: Element mit Identität, erkennen & handeln statt vergleichen
+        <x-nx-section icon="heroicon-o-chat-bubble-left-right" title="Letzte Nachrichten" :hint="$recentMessages->count()">
+            @if($recentMessages->isEmpty())
+                <x-nx-card>
+                    <x-nx-empty icon="heroicon-o-chat-bubble-left-right">Noch keine Nachrichten.</x-nx-empty>
+                </x-nx-card>
+            @else
                 <x-nx-card flush class="divide-y divide-[color:var(--nx-line)]">
-                    @foreach($entities as $entity)
-                        <x-nx-list-item :href="route('team-connectors.entities.show', $entity)"
-                                        icon="heroicon-o-cube"
-                                        :title="$entity->name"
-                                        subtitle="Beschreibung"
-                                        :meta="$entity->created_at->diffForHumans()" />
+                    @foreach($recentMessages as $message)
+                        <x-nx-list-item
+                            icon="{{ $message->direction === 'inbound' ? 'heroicon-o-arrow-down-tray' : 'heroicon-o-arrow-up-tray' }}"
+                            :title="$message->subject ?: ($message->body ? \Illuminate\Support\Str::limit(strip_tags($message->body), 60) : '(ohne Betreff)')"
+                            subtitle="{{ $message->direction === 'inbound' ? ('von ' . ($message->from_identifier ?? '—')) : ('an ' . ($message->to_identifier ?? '—')) }}"
+                            :meta="optional($message->sent_at ?? $message->received_at)->diffForHumans()" />
                     @endforeach
                 </x-nx-card>
-            </x-nx-section>
-
-            >> Hinweis/Attention → Callout (bedeutungstragende Farbe)
-            <x-nx-callout variant="info" icon="heroicon-o-information-circle" title="Hinweis">
-                Farbe lebt nur bedeutungstragend im Inhalt — Status, Hinweis, KPI, Timing.
-            </x-nx-callout>
-        --}}
+            @endif
+        </x-nx-section>
     </x-ui-page-container>
 
-    {{-- Linke Sidebar --}}
     <x-slot name="sidebar">
-        <x-ui-page-sidebar title="Übersicht" width="w-80" :defaultOpen="true">
+        <x-ui-page-sidebar title="Verbindungen" width="w-80" :defaultOpen="true">
             <div class="p-6 space-y-6">
                 <div>
-                    <h3 class="text-xs font-semibold uppercase tracking-wide text-[color:var(--nx-faint)] mb-3">Übersicht</h3>
-                    <div class="text-sm text-[color:var(--nx-muted)]">Noch keine Einträge.</div>
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-[color:var(--nx-faint)] mb-3">Verbindungen</h3>
+                    @forelse($connections as $connection)
+                        <div class="flex items-center justify-between py-1.5 text-sm">
+                            <span class="text-[color:var(--nx-text)]">{{ $connection->name }}</span>
+                            <span class="text-[color:var(--nx-faint)]">{{ $connection->provider }}</span>
+                        </div>
+                    @empty
+                        <div class="text-sm text-[color:var(--nx-muted)]">Noch keine Verbindungen.</div>
+                    @endforelse
                 </div>
             </div>
         </x-ui-page-sidebar>
     </x-slot>
 
-    {{-- Rechte Sidebar --}}
     <x-slot name="activity">
         <x-ui-page-sidebar title="Aktivitäten" width="w-80" :defaultOpen="false" storeKey="activityOpen" side="right">
             <div class="p-6 space-y-6">
                 <div>
                     <h3 class="text-xs font-semibold uppercase tracking-wide text-[color:var(--nx-faint)] mb-3">Letzte Aktivitäten</h3>
-                    <div class="text-sm text-[color:var(--nx-muted)]">Keine Aktivitäten verfügbar.</div>
+                    <div class="text-sm text-[color:var(--nx-muted)]">Noch keine Aktivitäten.</div>
                 </div>
             </div>
         </x-ui-page-sidebar>
     </x-slot>
-
-    {{--
-        Modals IMMER innerhalb von <x-ui-page> platzieren (sonst „Multiple Root Elements").
-        <x-nx-modal wire:model="showCreate" size="md">
-            <x-slot name="header">Eintrag anlegen</x-slot>
-            <div class="space-y-4">
-                <x-nx-input-text name="form.name" label="Name" wire:model="form.name" required />
-            </div>
-            <x-slot name="footer">
-                <div class="flex justify-end gap-3">
-                    <x-nx-button variant="ghost" wire:click="$set('showCreate', false)">Abbrechen</x-nx-button>
-                    <x-nx-button variant="primary" wire:click="save">Speichern</x-nx-button>
-                </div>
-            </x-slot>
-        </x-nx-modal>
-    --}}
 </x-ui-page>

@@ -1,83 +1,51 @@
 <?php
 
-/**
- * Dashboard Livewire Component
- * 
- * Hauptübersicht des Moduls.
- * 
- * WICHTIG FÜR LLMs:
- * - Jedes Modul sollte ein Dashboard haben
- * - Dashboard zeigt Übersicht/Statistiken
- * - Verwendet platform::layouts.app Layout
- * - Kann comms-Event dispatch'en (für Kommunikation)
- * 
- * ANPASSUNGEN:
- * - Füge Datenqueries hinzu
- * - Passe View an deine Bedürfnisse an
- * - Füge Statistiken hinzu
- */
-
 namespace Platform\TeamConnectors\Livewire;
 
-use Livewire\Component;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Component;
+use Platform\TeamConnectors\Models\TeamConnectorChannel;
+use Platform\TeamConnectors\Models\TeamConnectorMessage;
+use Platform\TeamConnectors\Models\TeamConnectorProviderConnection;
 
+/**
+ * Übersicht des Moduls: Kennzahlen, Kanäle (mit Bindung) und letzte Nachrichten.
+ */
 class Dashboard extends Component
 {
-    /**
-     * Dispatch comms-Event (optional)
-     * 
-     * Wird nach dem Rendern aufgerufen.
-     * Kann für Kommunikation/Notifications verwendet werden.
-     */
-    public function rendered()
-    {
-        $this->dispatch('comms', [
-            'model' => null,
-            'modelId' => null,
-            'subject' => 'Team Connectors Dashboard',
-            'description' => 'Übersicht des Template-Moduls',
-            'url' => route('team-connectors.dashboard'),
-            'source' => 'team-connectors.dashboard',
-            'recipients' => [],
-            'meta' => [
-                'view_type' => 'dashboard',
-            ],
-        ]);
-    }
-
-    /**
-     * Render-Methode
-     * 
-     * Lädt Daten und gibt die View zurück.
-     * 
-     * PATTERN:
-     * 1. User/Team holen
-     * 2. Daten laden (Models, Statistiken, etc.)
-     * 3. View mit Daten zurückgeben
-     */
     public function render()
     {
-        $user = Auth::user();
-        $team = $user->currentTeam;
+        $teamId = (int) (Auth::user()?->currentTeam?->id ?? 0);
 
-        /**
-         * BEISPIEL: Daten laden
-         * 
-         * $entities = YourModel::where('team_id', $team->id)
-         *     ->orderBy('name')
-         *     ->get();
-         * 
-         * $stats = [
-         *     'total' => $entities->count(),
-         *     'active' => $entities->where('is_active', true)->count(),
-         * ];
-         */
+        $connections = TeamConnectorProviderConnection::query()
+            ->where('team_id', $teamId)
+            ->orderBy('provider')
+            ->get();
+
+        $channels = TeamConnectorChannel::query()
+            ->with('bindings')
+            ->where('team_id', $teamId)
+            ->orderBy('type')
+            ->get();
+
+        $stats = [
+            'connections' => $connections->count(),
+            'channels' => $channels->where('is_active', true)->count(),
+            'inbound' => TeamConnectorMessage::where('team_id', $teamId)->where('direction', 'inbound')->count(),
+            'outbound' => TeamConnectorMessage::where('team_id', $teamId)->where('direction', 'outbound')->count(),
+        ];
+
+        $recentMessages = TeamConnectorMessage::query()
+            ->where('team_id', $teamId)
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get();
 
         return view('team-connectors::livewire.dashboard', [
-            'currentDate' => now()->format('d.m.Y'),
-            'currentDay' => now()->format('l'),
-            // Füge hier deine Daten hinzu
+            'connections' => $connections,
+            'channels' => $channels,
+            'stats' => $stats,
+            'recentMessages' => $recentMessages,
         ])->layout('platform::layouts.app');
     }
 }

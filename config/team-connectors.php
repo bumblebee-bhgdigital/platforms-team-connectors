@@ -86,6 +86,11 @@ return [
                     'icon'  => 'heroicon-o-home',
                 ],
                 [
+                    'label' => 'Verbindungen',
+                    'route' => 'team-connectors.connections.index',
+                    'icon'  => 'heroicon-o-link',
+                ],
+                [
                     'label' => 'nx-Showcase',
                     'route' => 'team-connectors.showcase',
                     'icon'  => 'heroicon-o-swatch',
