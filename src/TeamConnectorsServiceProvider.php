@@ -54,7 +54,20 @@ class TeamConnectorsServiceProvider extends ServiceProvider
          * WICHTIG: Muss in register() sein, nicht in boot()!
          */
         $this->mergeConfigFrom(__DIR__.'/../config/team-connectors.php', 'team-connectors');
-        
+
+        /**
+         * Registries als Singletons binden
+         *
+         * Die Seams, über die sich Provider und Konsumenten einhängen.
+         * Ersetzen die frühere shared/comms-Schicht — team-connectors
+         * besitzt sie jetzt selbst.
+         */
+        $this->app->singleton(\Platform\TeamConnectors\Registry\ChannelProviderRegistry::class);
+        $this->app->singleton(\Platform\TeamConnectors\Registry\ContextPresenterRegistry::class);
+        $this->app->singleton(\Platform\TeamConnectors\Registry\InboundEnricherRegistry::class);
+        $this->app->singleton(\Platform\TeamConnectors\Registry\InboundConsumerRegistry::class);
+        $this->app->singleton(\Platform\TeamConnectors\Services\OutboundChannelRegistry::class);
+
         /**
          * Commands registrieren (optional)
          * 
@@ -136,17 +149,31 @@ class TeamConnectorsServiceProvider extends ServiceProvider
             ModuleRouter::group('team-connectors', function () {
                 $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
             });
-            
+
             /**
              * API-Routes (optional)
-             * 
+             *
              * Falls dein Modul API-Endpoints hat:
-             * 
+             *
              * ModuleRouter::apiGroup('team-connectors', function () {
              *     $this->loadRoutesFrom(__DIR__.'/../routes/api.php');
              * });
              */
         }
+
+        /**
+         * Webhook-Routes (immer verfügbar, unauthentifiziert, CSRF-frei)
+         *
+         * Provider senden direkt; daher unabhängig von der Modul-Aktivierung
+         * und ohne Auth/CSRF. Eigener Prefix /team-connectors/webhooks —
+         * kollisionsfrei zu den CRM-Comms-Webhooks.
+         */
+        \Illuminate\Support\Facades\Route::prefix('team-connectors/webhooks')
+            ->middleware(['web'])
+            ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])
+            ->group(function () {
+                require __DIR__ . '/../routes/webhooks.php';
+            });
 
         /**
          * SCHRITT 3: Migrationen laden
@@ -193,14 +220,32 @@ class TeamConnectorsServiceProvider extends ServiceProvider
          * <livewire:team-connectors.dashboard />
          */
         $this->registerLivewireComponents();
-        
+
         /**
-         * SCHRITT 7: Tools registrieren (optional)
-         * 
+         * SCHRITT 7: Sende-Services (Outbound-Provider) registrieren
+         *
+         * Hängt die Provider in die OutboundChannelRegistry. Weitere Provider
+         * (SMS …) kommen hier dazu.
+         */
+        $this->registerOutboundServices();
+
+        /**
+         * SCHRITT 8: Tools registrieren (optional)
+         *
          * Falls dein Modul AI/Chat-Tools hat:
-         * 
+         *
          * $this->registerTools();
          */
+    }
+
+    /**
+     * Registriert die ausgehenden Provider-Services in der OutboundChannelRegistry.
+     */
+    protected function registerOutboundServices(): void
+    {
+        $registry = $this->app->make(\Platform\TeamConnectors\Services\OutboundChannelRegistry::class);
+        $registry->register('postmark', \Platform\TeamConnectors\Services\Postmark\PostmarkChannelService::class);
+        $registry->register('whatsapp', \Platform\TeamConnectors\Services\Whatsapp\WhatsAppChannelService::class);
     }
 
     /**

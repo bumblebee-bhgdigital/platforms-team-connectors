@@ -33,6 +33,16 @@ return [
     'guard' => 'web',
 
     /**
+     * WhatsApp Cloud API
+     *
+     * verify_token: Abgleichwert für die GET-Verifizierung des Meta-Webhooks
+     * (/team-connectors/webhooks/whatsapp).
+     */
+    'whatsapp' => [
+        'verify_token' => env('TEAM_CONNECTORS_WHATSAPP_VERIFY_TOKEN'),
+    ],
+
+    /**
      * Navigation-Konfiguration
      * 
      * Definiert, wie das Modul in der Hauptnavigation erscheint.
