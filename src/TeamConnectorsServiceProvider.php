@@ -230,12 +230,9 @@ class TeamConnectorsServiceProvider extends ServiceProvider
         $this->registerOutboundServices();
 
         /**
-         * SCHRITT 8: Tools registrieren (optional)
-         *
-         * Falls dein Modul AI/Chat-Tools hat:
-         *
-         * $this->registerTools();
+         * SCHRITT 8: LLM-Tools registrieren
          */
+        $this->registerTools();
     }
 
     /**
@@ -246,6 +243,23 @@ class TeamConnectorsServiceProvider extends ServiceProvider
         $registry = $this->app->make(\Platform\TeamConnectors\Services\OutboundChannelRegistry::class);
         $registry->register('postmark', \Platform\TeamConnectors\Services\Postmark\PostmarkChannelService::class);
         $registry->register('whatsapp', \Platform\TeamConnectors\Services\Whatsapp\WhatsAppChannelService::class);
+    }
+
+    /**
+     * Registriert die team-connectors-Tools in der Core-ToolRegistry.
+     */
+    protected function registerTools(): void
+    {
+        try {
+            $registry = resolve(\Platform\Core\Tools\ToolRegistry::class);
+
+            $registry->register(new \Platform\TeamConnectors\Tools\ListConnectionsTool());
+            $registry->register(new \Platform\TeamConnectors\Tools\ListChannelsTool());
+            $registry->register(new \Platform\TeamConnectors\Tools\SendMessageTool());
+            $registry->register(new \Platform\TeamConnectors\Tools\ListMessagesTool());
+        } catch (\Throwable $e) {
+            \Log::warning('TeamConnectors: Tool-Registrierung fehlgeschlagen', ['error' => $e->getMessage()]);
+        }
     }
 
     /**
