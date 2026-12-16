@@ -1,6 +1,6 @@
 {{--
-    Team Connectors — Verbindungen (nx-Design-System)
-    Provider-Verbindungen des Teams anlegen/löschen. Credentials verschlüsselt.
+    Team Connectors — Verbindungen (nx)
+    Provider-Zugänge des Teams. Credentials verschlüsselt. Keine inneren Sidebars.
 --}}
 
 <x-ui-page>
@@ -21,47 +21,46 @@
     </x-slot>
 
     <x-ui-page-container width="contained" spacing="space-y-6">
-        <x-nx-section icon="heroicon-o-link" title="Provider-Verbindungen" :hint="$connections->count()"
-                      description="Team-besessene Zugänge zu Postmark und WhatsApp. Credentials werden verschlüsselt gespeichert.">
+        <x-nx-section icon="heroicon-o-link" title="Verbindungen" :hint="$connections->count()"
+                      description="Team-besessene Zugänge zu Postmark (E-Mail) und WhatsApp. Credentials werden verschlüsselt gespeichert und nie wieder angezeigt.">
             @if($connections->isEmpty())
                 <x-nx-card>
                     <x-nx-empty icon="heroicon-o-link">
-                        Noch keine Verbindungen.
+                        Noch keine Verbindung. Eine Verbindung ist der Zugang zu einem Provider —
+                        darauf liegen später die Kanäle.
                         <x-slot name="action">
-                            <x-nx-button variant="secondary" size="sm" wire:click="$set('showCreate', true)">
-                                Verbindung anlegen
+                            <x-nx-button variant="primary" size="sm" wire:click="$set('showCreate', true)">
+                                @svg('heroicon-o-plus', 'w-4 h-4') Verbindung anlegen
                             </x-nx-button>
                         </x-slot>
                     </x-nx-empty>
                 </x-nx-card>
             @else
-                <x-nx-card flush>
-                    <x-nx-table>
-                        <x-nx-table-header>
-                            <x-nx-table-header-cell>Name</x-nx-table-header-cell>
-                            <x-nx-table-header-cell>Provider</x-nx-table-header-cell>
-                            <x-nx-table-header-cell>Kanäle</x-nx-table-header-cell>
-                            <x-nx-table-header-cell>Status</x-nx-table-header-cell>
-                            <x-nx-table-header-cell align="right">Aktion</x-nx-table-header-cell>
-                        </x-nx-table-header>
-                        <x-nx-table-body>
-                            @foreach($connections as $connection)
-                                <x-nx-table-row>
-                                    <x-nx-table-cell>{{ $connection->name }}</x-nx-table-cell>
-                                    <x-nx-table-cell>{{ $connection->provider }}</x-nx-table-cell>
-                                    <x-nx-table-cell>{{ $connection->channels_count }}</x-nx-table-cell>
-                                    <x-nx-table-cell><x-nx-badge variant="neutral" dot>{{ $connection->status }}</x-nx-badge></x-nx-table-cell>
-                                    <x-nx-table-cell align="right">
-                                        <x-nx-button variant="ghost" size="sm"
-                                            wire:click="delete({{ $connection->id }})"
-                                            wire:confirm="Verbindung „{{ $connection->name }}“ wirklich löschen?">
-                                            @svg('heroicon-o-trash', 'w-4 h-4')
-                                        </x-nx-button>
-                                    </x-nx-table-cell>
-                                </x-nx-table-row>
-                            @endforeach
-                        </x-nx-table-body>
-                    </x-nx-table>
+                <x-nx-card flush class="divide-y divide-[color:var(--nx-line)]">
+                    @foreach($connections as $connection)
+                        <x-nx-list-item class="group"
+                            :icon="$connection->provider === 'whatsapp' ? 'heroicon-o-chat-bubble-left-right' : 'heroicon-o-envelope'"
+                            :title="$connection->name"
+                            :subtitle="ucfirst($connection->provider)"
+                            :meta="$connection->channels_count . ' ' . ($connection->channels_count === 1 ? 'Kanal' : 'Kanäle')">
+                            <x-slot name="trailing">
+                                @if($connection->status === 'active')
+                                    <x-nx-badge variant="success" dot>aktiv</x-nx-badge>
+                                @elseif($connection->status === 'error')
+                                    <x-nx-badge variant="danger" dot>Fehler</x-nx-badge>
+                                @else
+                                    <x-nx-badge variant="neutral" dot>Entwurf</x-nx-badge>
+                                @endif
+                                <span class="opacity-0 transition-opacity group-hover:opacity-100">
+                                    <x-nx-button variant="ghost" size="sm"
+                                        wire:click="delete({{ $connection->id }})"
+                                        wire:confirm="Verbindung „{{ $connection->name }}“ wirklich löschen? Zugehörige Kanäle werden mitgelöscht.">
+                                        @svg('heroicon-o-trash', 'w-4 h-4')
+                                    </x-nx-button>
+                                </span>
+                            </x-slot>
+                        </x-nx-list-item>
+                    @endforeach
                 </x-nx-card>
             @endif
         </x-nx-section>
@@ -69,20 +68,27 @@
         <x-nx-modal wire:model="showCreate" size="md">
             <x-slot name="header">Verbindung anlegen</x-slot>
             <div class="space-y-4">
-                <x-nx-input-text name="name" label="Name" wire:model="name" required />
+                <x-nx-input-text name="name" label="Name" wire:model="name" required
+                    placeholder="z. B. Support-Postfach" hint="Nur zur Wiedererkennung" />
 
                 <x-nx-input-select name="provider" label="Provider" wire:model.live="provider"
                     :options="[
-                        ['value' => 'postmark', 'label' => 'Postmark (E-Mail)'],
-                        ['value' => 'whatsapp', 'label' => 'WhatsApp (Meta Cloud API)'],
+                        ['value' => 'postmark', 'label' => 'Postmark — E-Mail'],
+                        ['value' => 'whatsapp', 'label' => 'WhatsApp — Meta Cloud API'],
                     ]" />
 
                 @if($provider === 'postmark')
-                    <x-nx-input-text name="serverToken" label="Server-Token" type="password" wire:model="serverToken" required />
+                    <x-nx-input-text name="serverToken" label="Server-Token" type="password" wire:model="serverToken" required
+                        hint="Postmark → Server → API Tokens" />
                 @elseif($provider === 'whatsapp')
-                    <x-nx-input-text name="phoneNumberId" label="Phone Number ID" wire:model="phoneNumberId" required />
+                    <x-nx-input-text name="phoneNumberId" label="Phone Number ID" wire:model="phoneNumberId" required
+                        hint="Meta → WhatsApp → API Setup" />
                     <x-nx-input-text name="accessToken" label="Access-Token" type="password" wire:model="accessToken" required />
                 @endif
+
+                <x-nx-callout variant="neutral" icon="heroicon-o-lock-closed">
+                    Credentials werden verschlüsselt gespeichert und nicht wieder angezeigt.
+                </x-nx-callout>
             </div>
             <x-slot name="footer">
                 <div class="flex justify-end gap-3">
