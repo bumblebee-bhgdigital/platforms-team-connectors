@@ -91,6 +91,11 @@ return [
                     'icon'  => 'heroicon-o-link',
                 ],
                 [
+                    'label' => 'Kanäle',
+                    'route' => 'team-connectors.channels.index',
+                    'icon'  => 'heroicon-o-signal',
+                ],
+                [
                     'label' => 'nx-Showcase',
                     'route' => 'team-connectors.showcase',
                     'icon'  => 'heroicon-o-swatch',

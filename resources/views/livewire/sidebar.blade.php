@@ -32,6 +32,10 @@
             @svg('heroicon-o-link', 'w-4 h-4 text-[var(--nx-text)]')
             <span class="ml-2 text-sm">Verbindungen</span>
         </x-ui-sidebar-item>
+        <x-ui-sidebar-item :href="route('team-connectors.channels.index')">
+            @svg('heroicon-o-signal', 'w-4 h-4 text-[var(--nx-text)]')
+            <span class="ml-2 text-sm">Kanäle</span>
+        </x-ui-sidebar-item>
         <x-ui-sidebar-item :href="route('team-connectors.showcase')">
             @svg('heroicon-o-swatch', 'w-4 h-4 text-[var(--nx-text)]')
             <span class="ml-2 text-sm">nx-Showcase</span>
@@ -46,6 +50,9 @@
             </a>
             <a href="{{ route('team-connectors.connections.index') }}" wire:navigate class="flex items-center justify-center p-2 rounded-md text-[var(--nx-text)] hover:bg-[var(--nx-bg)]">
                 @svg('heroicon-o-link', 'w-5 h-5')
+            </a>
+            <a href="{{ route('team-connectors.channels.index') }}" wire:navigate class="flex items-center justify-center p-2 rounded-md text-[var(--nx-text)] hover:bg-[var(--nx-bg)]">
+                @svg('heroicon-o-signal', 'w-5 h-5')
             </a>
             <a href="{{ route('team-connectors.showcase') }}" wire:navigate class="flex items-center justify-center p-2 rounded-md text-[var(--nx-text)] hover:bg-[var(--nx-bg)]">
                 @svg('heroicon-o-swatch', 'w-5 h-5')

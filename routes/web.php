@@ -18,6 +18,7 @@
  * @see Platform\Core\Routing\ModuleRouter für Details
  */
 
+use Platform\TeamConnectors\Livewire\Channels\Index as ChannelsIndex;
 use Platform\TeamConnectors\Livewire\Connections\Index as ConnectionsIndex;
 use Platform\TeamConnectors\Livewire\Dashboard;
 use Platform\TeamConnectors\Livewire\Showcase;
@@ -33,6 +34,11 @@ Route::get('/', Dashboard::class)->name('team-connectors.dashboard');
  * Verbindungen — Provider-Zugänge verwalten
  */
 Route::get('/connections', ConnectionsIndex::class)->name('team-connectors.connections.index');
+
+/**
+ * Kanäle — Sendekanäle und ihre Bindungen verwalten
+ */
+Route::get('/channels', ChannelsIndex::class)->name('team-connectors.channels.index');
 
 /**
  * nx-Showcase Route
