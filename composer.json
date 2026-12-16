@@ -1,0 +1,27 @@
+{
+    "name": "martin3r/platform-team-connectors",
+    "description": "Template Module for Platform - Use this as a starting point for new modules",
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Platform Team",
+            "email": "team@platform.com"
+        }
+    ],
+    "require": {},
+    "autoload": {
+        "psr-4": {
+            "Platform\\TeamConnectors\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Platform\\TeamConnectors\\TeamConnectorsServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
