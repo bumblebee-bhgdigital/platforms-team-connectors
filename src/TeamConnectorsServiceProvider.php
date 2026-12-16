@@ -230,9 +230,23 @@ class TeamConnectorsServiceProvider extends ServiceProvider
         $this->registerOutboundServices();
 
         /**
-         * SCHRITT 8: LLM-Tools registrieren
+         * SCHRITT 8: Eingebaute Inbound-Enricher registrieren
+         */
+        $this->registerInboundEnrichers();
+
+        /**
+         * SCHRITT 9: LLM-Tools registrieren
          */
         $this->registerTools();
+    }
+
+    /**
+     * Registriert die eingebauten, generischen Inbound-Enricher.
+     */
+    protected function registerInboundEnrichers(): void
+    {
+        $this->app->make(\Platform\TeamConnectors\Registry\InboundEnricherRegistry::class)
+            ->add(\Platform\TeamConnectors\Inbound\Enrichers\ContactResolverEnricher::class, 100);
     }
 
     /**
