@@ -7,9 +7,14 @@ use Livewire\Component;
 use Platform\TeamConnectors\Models\TeamConnectorChannel;
 use Platform\TeamConnectors\Models\TeamConnectorProviderConnection;
 use Platform\TeamConnectors\Registry\InboundConsumerRegistry;
+use Platform\TeamConnectors\Services\ChannelSharingService;
 
 /**
- * Verwaltung der Kanäle eines Teams und ihrer generischen Bindungen.
+ * Verwaltung der Kanäle und ihrer generischen Bindungen sowie der Freigaben.
+ *
+ * Kanäle sind owner-zentriert: standardmäßig privat (nur der Ersteller), per
+ * „Teilen" für einzelne Personen oder das ganze Team freigebbar. Nur der Owner
+ * verwaltet Bindungen, Status, Löschen und Freigaben.
  */
 class Index extends Component
 {
@@ -25,6 +30,12 @@ class Index extends Component
     public string $consumerKey = '';
     public string $contextType = '';
     public ?int $contextId = null;
+
+    // Teilen
+    public bool $showShares = false;
+    public ?int $shareChannelId = null;
+    public string $shareMode = 'team'; // team | user
+    public ?int $shareUserId = null;
 
     protected function typeForProvider(string $provider): string
     {
@@ -42,7 +53,7 @@ class Index extends Component
             'senderIdentifier' => ['required', 'string', 'max:255'],
         ]);
 
-        $teamId = (int) (Auth::user()?->currentTeam?->id ?? 0);
+        $teamId = $this->currentTeamId();
 
         $connection = TeamConnectorProviderConnection::query()
             ->where('team_id', $teamId)
@@ -80,6 +91,7 @@ class Index extends Component
             'provider' => $connection->provider,
             'name' => $this->channelName,
             'sender_identifier' => $this->senderIdentifier,
+            'visibility' => 'private',
             'is_active' => true,
         ]);
 
@@ -88,7 +100,7 @@ class Index extends Component
 
     public function toggleActive(int $id): void
     {
-        $channel = $this->teamChannels()->find($id);
+        $channel = $this->ownedChannel($id);
         if ($channel) {
             $channel->is_active = !$channel->is_active;
             $channel->save();
@@ -97,11 +109,17 @@ class Index extends Component
 
     public function deleteChannel(int $id): void
     {
-        $this->teamChannels()->whereKey($id)->delete();
+        $channel = $this->ownedChannel($id);
+        $channel?->delete();
     }
+
+    // --- Bindungen (nur Owner) -------------------------------------------------
 
     public function openBindings(int $channelId): void
     {
+        if (!$this->ownedChannel($channelId)) {
+            return;
+        }
         $this->bindingChannelId = $channelId;
         $this->showBindings = true;
         $this->reset(['consumerKey', 'contextType', 'contextId']);
@@ -120,7 +138,7 @@ class Index extends Component
             'contextId' => ['nullable', 'integer'],
         ]);
 
-        $channel = $this->teamChannels()->find($this->bindingChannelId);
+        $channel = $this->ownedChannel($this->bindingChannelId);
         if (!$channel) {
             return;
         }
@@ -137,28 +155,96 @@ class Index extends Component
 
     public function removeBinding(int $bindingId): void
     {
-        $channel = $this->teamChannels()->find($this->bindingChannelId);
+        $channel = $this->ownedChannel($this->bindingChannelId);
         if ($channel) {
             $channel->bindings()->whereKey($bindingId)->delete();
         }
     }
 
-    protected function teamChannels()
-    {
-        $teamId = (int) (Auth::user()?->currentTeam?->id ?? 0);
+    // --- Teilen (nur Owner) ----------------------------------------------------
 
-        return TeamConnectorChannel::query()->where('team_id', $teamId);
+    public function openShares(int $channelId): void
+    {
+        if (!$this->ownedChannel($channelId)) {
+            return;
+        }
+        $this->shareChannelId = $channelId;
+        $this->showShares = true;
+        $this->shareMode = 'team';
+        $this->shareUserId = null;
+    }
+
+    public function closeShares(): void
+    {
+        $this->reset(['showShares', 'shareChannelId', 'shareUserId']);
+        $this->shareMode = 'team';
+    }
+
+    public function addShare(): void
+    {
+        $channel = $this->ownedChannel($this->shareChannelId);
+        if (!$channel) {
+            return;
+        }
+
+        $teamId = $this->currentTeamId();
+        $sharing = app(ChannelSharingService::class);
+
+        if ($this->shareMode === 'user') {
+            $this->validate(['shareUserId' => ['required', 'integer']]);
+            $sharing->createShare(Auth::user(), $channel, $teamId, (int) $this->shareUserId);
+        } else {
+            $sharing->createShare(Auth::user(), $channel, $teamId, null);
+        }
+
+        $this->shareUserId = null;
+        $this->shareMode = 'team';
+    }
+
+    public function removeShare(int $shareId): void
+    {
+        $channel = $this->ownedChannel($this->shareChannelId);
+        if (!$channel) {
+            return;
+        }
+
+        app(ChannelSharingService::class)->deleteShare(Auth::user(), $channel, $shareId);
+    }
+
+    // --- Helpers ---------------------------------------------------------------
+
+    protected function currentTeamId(): int
+    {
+        return (int) (Auth::user()?->currentTeam?->id ?? 0);
+    }
+
+    /** Lädt einen Kanal nur, wenn der aktuelle User sein Owner ist. */
+    protected function ownedChannel(?int $id): ?TeamConnectorChannel
+    {
+        if (!$id) {
+            return null;
+        }
+
+        return TeamConnectorChannel::query()
+            ->where('team_id', $this->currentTeamId())
+            ->where('created_by_user_id', Auth::id())
+            ->find($id);
     }
 
     public function render()
     {
-        $teamId = (int) (Auth::user()?->currentTeam?->id ?? 0);
+        $user = Auth::user();
+        $teamId = $this->currentTeamId();
+        $sharing = app(ChannelSharingService::class);
 
-        $channels = TeamConnectorChannel::query()
-            ->with('bindings')
+        $query = TeamConnectorChannel::query()
+            ->with(['bindings', 'shares.user', 'shares.team'])
             ->where('team_id', $teamId)
-            ->orderBy('type')
-            ->get();
+            ->orderBy('type');
+
+        $sharing->visibleTo($query, $user, $teamId);
+
+        $channels = $query->get();
 
         $connectionOptions = TeamConnectorProviderConnection::query()
             ->where('team_id', $teamId)
@@ -174,11 +260,29 @@ class Index extends Component
             ? $channels->firstWhere('id', $this->bindingChannelId)
             : null;
 
+        $shareChannel = $this->shareChannelId
+            ? $channels->firstWhere('id', $this->shareChannelId)
+            : null;
+
+        // Team-Mitglieder für den Teilen-Dialog (ohne den Owner selbst).
+        $memberOptions = [];
+        if ($shareChannel && $user?->currentTeam) {
+            $memberOptions = $user->currentTeam->users
+                ->where('id', '!=', $shareChannel->created_by_user_id)
+                ->map(fn ($u) => ['value' => $u->id, 'label' => $u->name ?: $u->email])
+                ->values()
+                ->all();
+        }
+
         return view('team-connectors::livewire.channels.index', [
             'channels' => $channels,
             'connectionOptions' => $connectionOptions,
             'consumerKeys' => app(InboundConsumerRegistry::class)->keys(),
             'bindingChannel' => $bindingChannel,
+            'shareChannel' => $shareChannel,
+            'memberOptions' => $memberOptions,
+            'sharing' => $sharing,
+            'currentUserId' => (int) ($user?->id ?? 0),
         ])->layout('platform::layouts.app');
     }
 }

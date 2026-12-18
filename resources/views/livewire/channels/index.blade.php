@@ -59,25 +59,38 @@
                                     <span class="text-xs text-[color:var(--nx-faint)]">ungebunden</span>
                                 @endforelse
 
+                                @if($channel->created_by_user_id === $currentUserId)
+                                    @if($channel->shares->isNotEmpty())
+                                        <x-nx-badge variant="neutral" dot>geteilt · {{ $channel->shares->count() }}</x-nx-badge>
+                                    @endif
+                                @else
+                                    <x-nx-badge variant="neutral" dot>geteilt</x-nx-badge>
+                                @endif
+
                                 @if($channel->is_active)
                                     <x-nx-badge variant="success" dot>aktiv</x-nx-badge>
                                 @else
                                     <x-nx-badge variant="neutral" dot>inaktiv</x-nx-badge>
                                 @endif
 
-                                <span class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                                    <x-nx-button variant="ghost" size="sm" wire:click="openBindings({{ $channel->id }})" title="Bindungen">
-                                        @svg('heroicon-o-link', 'w-4 h-4')
-                                    </x-nx-button>
-                                    <x-nx-button variant="ghost" size="sm" wire:click="toggleActive({{ $channel->id }})" title="Aktiv/Inaktiv">
-                                        @svg('heroicon-o-power', 'w-4 h-4')
-                                    </x-nx-button>
-                                    <x-nx-button variant="ghost" size="sm"
-                                        wire:click="deleteChannel({{ $channel->id }})"
-                                        wire:confirm="Kanal „{{ $channel->name }}“ wirklich löschen?" title="Löschen">
-                                        @svg('heroicon-o-trash', 'w-4 h-4')
-                                    </x-nx-button>
-                                </span>
+                                @if($channel->created_by_user_id === $currentUserId)
+                                    <span class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                                        <x-nx-button variant="ghost" size="sm" wire:click="openShares({{ $channel->id }})" title="Teilen">
+                                            @svg('heroicon-o-user-plus', 'w-4 h-4')
+                                        </x-nx-button>
+                                        <x-nx-button variant="ghost" size="sm" wire:click="openBindings({{ $channel->id }})" title="Bindungen">
+                                            @svg('heroicon-o-link', 'w-4 h-4')
+                                        </x-nx-button>
+                                        <x-nx-button variant="ghost" size="sm" wire:click="toggleActive({{ $channel->id }})" title="Aktiv/Inaktiv">
+                                            @svg('heroicon-o-power', 'w-4 h-4')
+                                        </x-nx-button>
+                                        <x-nx-button variant="ghost" size="sm"
+                                            wire:click="deleteChannel({{ $channel->id }})"
+                                            wire:confirm="Kanal „{{ $channel->name }}“ wirklich löschen?" title="Löschen">
+                                            @svg('heroicon-o-trash', 'w-4 h-4')
+                                        </x-nx-button>
+                                    </span>
+                                @endif
                             </x-slot>
                         </x-nx-list-item>
                     @endforeach
@@ -161,6 +174,63 @@
             <x-slot name="footer">
                 <div class="flex justify-end gap-3">
                     <x-nx-button variant="ghost" wire:click="closeBindings">Schließen</x-nx-button>
+                </div>
+            </x-slot>
+        </x-nx-modal>
+
+        {{-- Teilen --}}
+        <x-nx-modal wire:model="showShares" size="md">
+            <x-slot name="header">Teilen{{ $shareChannel ? ' — ' . $shareChannel->name : '' }}</x-slot>
+            @if($shareChannel)
+                <div class="space-y-5">
+                    <p class="text-sm text-[color:var(--nx-muted)]">
+                        Standardmäßig ist ein Kanal privat. Gib ihn für einzelne Personen oder das
+                        ganze Team frei — Freigegebene dürfen den Kanal nutzen, sehen aber keine
+                        Zugangsdaten.
+                    </p>
+
+                    @if($shareChannel->shares->isNotEmpty())
+                        <x-nx-card flush class="divide-y divide-[color:var(--nx-line)]">
+                            @foreach($shareChannel->shares as $share)
+                                <x-nx-list-item class="group"
+                                    :icon="$share->user_id === null ? 'heroicon-o-user-group' : 'heroicon-o-user'"
+                                    :title="$sharing->describe($share)"
+                                    :subtitle="$share->user?->email">
+                                    <x-slot name="trailing">
+                                        <span class="opacity-0 transition-opacity group-hover:opacity-100">
+                                            <x-nx-button variant="ghost" size="sm" wire:click="removeShare({{ $share->id }})" title="Entfernen">
+                                                @svg('heroicon-o-trash', 'w-4 h-4')
+                                            </x-nx-button>
+                                        </span>
+                                    </x-slot>
+                                </x-nx-list-item>
+                            @endforeach
+                        </x-nx-card>
+                    @else
+                        <x-nx-callout variant="neutral" icon="heroicon-o-lock-closed">
+                            Noch nicht geteilt — der Kanal ist privat (nur du).
+                        </x-nx-callout>
+                    @endif
+
+                    <div class="space-y-3 border-t border-[color:var(--nx-line)] pt-4">
+                        <h4 class="text-xs font-semibold uppercase tracking-wide text-[color:var(--nx-faint)]">Freigabe hinzufügen</h4>
+                        <x-nx-input-select name="shareMode" label="Mit wem" wire:model.live="shareMode"
+                            :options="[
+                                ['value' => 'team', 'label' => 'Ganzes Team'],
+                                ['value' => 'user', 'label' => 'Bestimmte Person'],
+                            ]" />
+                        @if($shareMode === 'user')
+                            <x-nx-input-select name="shareUserId" label="Person" wire:model="shareUserId"
+                                :options="$memberOptions" nullable nullLabel="– wählen –"
+                                hint="{{ empty($memberOptions) ? 'Keine weiteren Team-Mitglieder' : '' }}" />
+                        @endif
+                        <x-nx-button variant="secondary" size="sm" wire:click="addShare">Freigeben</x-nx-button>
+                    </div>
+                </div>
+            @endif
+            <x-slot name="footer">
+                <div class="flex justify-end gap-3">
+                    <x-nx-button variant="ghost" wire:click="closeShares">Schließen</x-nx-button>
                 </div>
             </x-slot>
         </x-nx-modal>

@@ -57,6 +57,21 @@ class TeamConnectorChannel extends Model
         return $this->hasMany(TeamConnectorChannelBinding::class, 'channel_id');
     }
 
+    public function shares(): HasMany
+    {
+        return $this->hasMany(TeamConnectorChannelShare::class, 'channel_id');
+    }
+
+    /**
+     * Eigentümer ist der Ersteller — er hat immer vollen Zugriff und verwaltet
+     * die Freigaben.
+     */
+    public function isOwner(User $user): bool
+    {
+        return $this->created_by_user_id !== null
+            && (int) $this->created_by_user_id === (int) $user->id;
+    }
+
     public function messages(): HasMany
     {
         return $this->hasMany(TeamConnectorMessage::class, 'channel_id');
