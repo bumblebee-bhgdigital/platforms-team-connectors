@@ -3,6 +3,7 @@
 namespace Platform\TeamConnectors\Livewire\Connections;
 
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Platform\TeamConnectors\Models\TeamConnectorProviderConnection;
 use Platform\TeamConnectors\Services\ConnectionTestService;
@@ -50,12 +51,29 @@ class Index extends Component
     protected function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', $this->uniqueNameRule($this->provider, null)],
             'provider' => ['required', 'in:postmark,whatsapp'],
             'serverToken' => ['required_if:provider,postmark'],
             'phoneNumberId' => ['required_if:provider,whatsapp'],
             'accessToken' => ['required_if:provider,whatsapp'],
         ];
+    }
+
+    /**
+     * Eindeutigkeit des Namens je Team+Provider — nur unter lebenden Zeilen,
+     * damit gelöschte (soft-deleted) Namen wieder frei sind.
+     */
+    protected function uniqueNameRule(string $provider, ?int $ignoreId)
+    {
+        $teamId = (int) (Auth::user()?->currentTeam?->id ?? 0);
+
+        $rule = Rule::unique('team_connector_provider_connections', 'name')
+            ->where(fn ($q) => $q
+                ->where('team_id', $teamId)
+                ->where('provider', $provider)
+                ->whereNull('deleted_at'));
+
+        return $ignoreId ? $rule->ignore($ignoreId) : $rule;
     }
 
     public function create(): void
@@ -158,7 +176,9 @@ class Index extends Component
             return;
         }
 
-        $this->validate(['editName' => ['required', 'string', 'max:255']]);
+        $this->validate([
+            'editName' => ['required', 'string', 'max:255', $this->uniqueNameRule($connection->provider, $connection->id)],
+        ]);
 
         // Bestehende Credentials übernehmen, nur gefüllte Felder ersetzen.
         $creds = is_array($connection->credentials) ? $connection->credentials : [];
