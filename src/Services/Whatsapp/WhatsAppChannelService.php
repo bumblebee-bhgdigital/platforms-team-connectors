@@ -8,6 +8,7 @@ use Platform\TeamConnectors\Contracts\OutboundChannelService;
 use Platform\TeamConnectors\Models\TeamConnectorChannel;
 use Platform\TeamConnectors\Models\TeamConnectorLog;
 use Platform\TeamConnectors\Models\TeamConnectorMessage;
+use Platform\TeamConnectors\Services\ThreadingService;
 
 /**
  * Versand über die WhatsApp Cloud API (Meta Graph).
@@ -43,6 +44,9 @@ class WhatsAppChannelService implements OutboundChannelService
         $type = (string) ($message['type'] ?? 'text');
         [$payloadPart, $displayBody] = $this->buildPayload($type, $message);
 
+        // Thread je Gegenstelle (WhatsApp korreliert über die Telefonnummer).
+        $thread = app(ThreadingService::class)->startOutbound($channel, $to, $opt['thread_token'] ?? null);
+
         $payload = array_merge([
             'messaging_product' => 'whatsapp',
             'to' => $to,
@@ -68,6 +72,7 @@ class WhatsAppChannelService implements OutboundChannelService
         $msg = TeamConnectorMessage::create([
             'channel_id' => $channel->id,
             'team_id' => $channel->team_id,
+            'thread_id' => $thread->id,
             'direction' => 'outbound',
             'external_id' => $externalId,
             'from_identifier' => $channel->sender_identifier,
@@ -77,12 +82,14 @@ class WhatsAppChannelService implements OutboundChannelService
             'status' => 'sent',
             'sent_at' => now(),
             'created_by_user_id' => ($opt['sender'] ?? null) instanceof User ? $opt['sender']->id : null,
-            'meta' => ['type' => $type],
+            'meta' => ['type' => $type, 'thread_token' => $thread->token],
         ]);
 
         TeamConnectorLog::record('message.sent', 'ok', 'WhatsApp-Nachricht gesendet', [
             'external_id' => $externalId,
             'type' => $type,
+            'thread_id' => $thread->id,
+            'thread_token' => $thread->token,
         ], ['team_id' => $channel->team_id, 'channel_id' => $channel->id, 'channel_type' => $channel->type, 'recipient' => $to, 'external_id' => $externalId]);
 
         return $msg;

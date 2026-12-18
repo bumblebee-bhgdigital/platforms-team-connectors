@@ -18,6 +18,7 @@ class TeamConnectorMessage extends Model
         'channel_id',
         'team_id',
         'inbound_event_id',
+        'thread_id',
         'direction',
         'external_id',
         'from_identifier',
@@ -50,6 +51,11 @@ class TeamConnectorMessage extends Model
     public function inboundEvent(): BelongsTo
     {
         return $this->belongsTo(TeamConnectorInboundEvent::class, 'inbound_event_id');
+    }
+
+    public function thread(): BelongsTo
+    {
+        return $this->belongsTo(TeamConnectorThread::class, 'thread_id');
     }
 
     public function createdByUser(): BelongsTo

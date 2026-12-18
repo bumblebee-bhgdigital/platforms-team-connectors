@@ -76,4 +76,9 @@ class TeamConnectorChannel extends Model
     {
         return $this->hasMany(TeamConnectorMessage::class, 'channel_id');
     }
+
+    public function threads(): HasMany
+    {
+        return $this->hasMany(TeamConnectorThread::class, 'channel_id');
+    }
 }

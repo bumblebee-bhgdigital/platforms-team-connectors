@@ -4,15 +4,22 @@ namespace Platform\TeamConnectors\Services\Postmark;
 
 use Platform\TeamConnectors\Inbound\InboundContext;
 use Platform\TeamConnectors\Models\TeamConnectorChannel;
+use Platform\TeamConnectors\Services\ThreadingService;
 
 /**
  * Parst ein Postmark-Inbound-Payload zu InboundContext(en).
  *
  * Der Kanal wird über die Empfänger-Adresse (To/Cc) gegen
- * channel.sender_identifier aufgelöst.
+ * channel.sender_identifier aufgelöst. Das Konversations-Token wird aus dem
+ * X-Conversation-Token-Header oder dem [conv:TOKEN]-Body-Marker gezogen.
  */
 class PostmarkInboundIngestor
 {
+    public function __construct(
+        protected ThreadingService $threading,
+    ) {
+    }
+
     /**
      * @param array $payload Postmark-Inbound-JSON
      * @return InboundContext[]
@@ -36,7 +43,31 @@ class PostmarkInboundIngestor
             subject: $payload['Subject'] ?? null,
             body: $payload['HtmlBody'] ?? ($payload['TextBody'] ?? null),
             raw: $payload,
+            tokenCandidate: $this->extractToken($payload),
         )];
+    }
+
+    /**
+     * Zieht den Konversations-Token: zuerst aus dem X-Conversation-Token-Header
+     * der Original-Mail (Postmark liefert ihn unter Headers mit), sonst aus dem
+     * [conv:TOKEN]-Marker im Body (überlebt zitierte Antworten).
+     */
+    protected function extractToken(array $payload): ?string
+    {
+        foreach ($payload['Headers'] ?? [] as $header) {
+            if (!is_array($header)) {
+                continue;
+            }
+            if (strcasecmp((string) ($header['Name'] ?? ''), 'X-Conversation-Token') === 0) {
+                $value = trim((string) ($header['Value'] ?? ''));
+                if ($value !== '') {
+                    return $value;
+                }
+            }
+        }
+
+        return $this->threading->extractTokenFromText($payload['TextBody'] ?? null)
+            ?? $this->threading->extractTokenFromText($payload['HtmlBody'] ?? null);
     }
 
     /**

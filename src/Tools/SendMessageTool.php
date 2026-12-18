@@ -42,6 +42,7 @@ class SendMessageTool extends TeamConnectorTool
                 'cc' => ['type' => 'string', 'description' => 'E-Mail: CC.'],
                 'bcc' => ['type' => 'string', 'description' => 'E-Mail: BCC.'],
                 'reply_to' => ['type' => 'string', 'description' => 'E-Mail: Reply-To.'],
+                'thread_token' => ['type' => 'string', 'description' => 'Optional: in einen bestehenden Thread antworten (Token aus einer früheren Nachricht). Ohne Angabe beginnt ein neuer Thread.'],
             ],
             'required' => ['channel_id', 'to'],
         ];
@@ -71,6 +72,9 @@ class SendMessageTool extends TeamConnectorTool
 
         [$message, $opt] = $this->buildMessage($channel, $arguments);
         $opt['sender'] = $context->user;
+        if (!empty($arguments['thread_token'])) {
+            $opt['thread_token'] = (string) $arguments['thread_token'];
+        }
 
         $service = app(OutboundChannelRegistry::class)->resolveForChannel($channel);
         $sent = $service->send($channel, $to, $message, $opt);
@@ -81,6 +85,8 @@ class SendMessageTool extends TeamConnectorTool
             'external_id' => $sent->external_id,
             'channel_id' => (int) $channel->id,
             'provider' => $channel->provider,
+            'thread_id' => $sent->thread_id ? (int) $sent->thread_id : null,
+            'thread_token' => $sent->meta['thread_token'] ?? null,
         ]);
     }
 

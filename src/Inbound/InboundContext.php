@@ -2,6 +2,8 @@
 
 namespace Platform\TeamConnectors\Inbound;
 
+use Platform\TeamConnectors\Models\TeamConnectorThread;
+
 /**
  * Das Objekt, das durch die Inbound-Pipeline wandert.
  *
@@ -16,6 +18,11 @@ class InboundContext
 {
     /** @var array<string,mixed> frei befüllbarer Enrichment-Beutel */
     protected array $enrichment = [];
+
+    // Thread-/Korrelations-Infos (in Schritt 2 gesetzt):
+    public ?int $threadId = null;
+    public ?string $threadToken = null;
+    public bool $isNewThread = false;
 
     /**
      * @param string      $channelType Wert eines {@see \Platform\TeamConnectors\Enum\ChannelType}, z. B. "email"
@@ -34,11 +41,22 @@ class InboundContext
         public readonly ?string $subject = null,
         public readonly ?string $body = null,
         public array $raw = [],
+        // Token-Kandidat aus dem Provider-Payload (E-Mail: Header/Body-Marker),
+        // den die Threading-Schicht zur Korrelation nutzt:
+        public ?string $tokenCandidate = null,
         // Bindung (wird in Schritt 2 gesetzt):
         public ?string $consumerKey = null,
         public ?string $contextType = null,
         public ?int $contextId = null,
     ) {
+    }
+
+    /** Hängt den aufgelösten Thread an den Kontext (für Konsumenten). */
+    public function attachThread(TeamConnectorThread $thread, bool $isNew): void
+    {
+        $this->threadId = $thread->id;
+        $this->threadToken = $thread->token;
+        $this->isNewThread = $isNew;
     }
 
     public function set(string $key, mixed $value): void

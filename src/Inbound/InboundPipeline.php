@@ -9,6 +9,7 @@ use Platform\TeamConnectors\Models\TeamConnectorLog;
 use Platform\TeamConnectors\Models\TeamConnectorMessage;
 use Platform\TeamConnectors\Registry\InboundConsumerRegistry;
 use Platform\TeamConnectors\Registry\InboundEnricherRegistry;
+use Platform\TeamConnectors\Services\ThreadingService;
 
 /**
  * Orchestriert den kompletten Inbound-Weg — der Kern deines Anliegens:
@@ -28,6 +29,7 @@ class InboundPipeline
     public function __construct(
         protected InboundEnricherRegistry $enrichers,
         protected InboundConsumerRegistry $consumers,
+        protected ThreadingService $threading,
     ) {
     }
 
@@ -49,11 +51,26 @@ class InboundPipeline
             }
         }
 
-        // 2) Bindung auflösen (Kanal → Konsument).
+        // 2) Thread auflösen (Korrelation) + Bindung (klebt am Thread).
+        $thread = null;
         if ($channel) {
-            $binding = $channel->bindings()->where('is_active', true)->first();
-            if ($binding) {
-                $ctx->bindTo($binding->consumer_key, $binding->context_type, $binding->context_id);
+            [$thread, $isNew] = $this->threading->resolveInbound(
+                $channel,
+                $ctx->channelType,
+                ['token' => $ctx->tokenCandidate, 'remote' => $ctx->from, 'subject' => $ctx->subject],
+            );
+            $ctx->attachThread($thread, $isNew);
+
+            if ($thread->consumer_key !== null) {
+                // Folgenachricht → an den am Thread verankerten Konsumenten/Kontext.
+                $ctx->bindTo($thread->consumer_key, $thread->context_type, $thread->context_id);
+            } else {
+                // Neue Konversation → aktive Kanal-Bindung übernehmen und am Thread verankern.
+                $binding = $channel->bindings()->where('is_active', true)->first();
+                if ($binding) {
+                    $ctx->bindTo($binding->consumer_key, $binding->context_type, $binding->context_id);
+                    $this->threading->bindThread($thread, $binding->consumer_key, $binding->context_type, $binding->context_id);
+                }
             }
         }
 
@@ -61,6 +78,7 @@ class InboundPipeline
 
         $event = TeamConnectorInboundEvent::create([
             'channel_id' => $channel?->id,
+            'thread_id' => $thread?->id,
             'provider' => $provider,
             'channel_type' => $ctx->channelType,
             'external_id' => $ctx->externalId,
@@ -90,6 +108,7 @@ class InboundPipeline
                 'channel_id' => $channel->id,
                 'team_id' => $channel->team_id,
                 'inbound_event_id' => $event->id,
+                'thread_id' => $thread?->id,
                 'direction' => 'inbound',
                 'external_id' => $ctx->externalId,
                 'from_identifier' => $ctx->from,
@@ -105,6 +124,9 @@ class InboundPipeline
                 'subject' => $ctx->subject,
                 'consumer_key' => $ctx->consumerKey,
                 'bound' => $ctx->isBound(),
+                'thread_id' => $ctx->threadId,
+                'thread_token' => $ctx->threadToken,
+                'new_thread' => $ctx->isNewThread,
             ], [
                 'team_id' => $channel->team_id,
                 'channel_id' => $channel->id,

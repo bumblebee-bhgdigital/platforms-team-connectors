@@ -8,6 +8,7 @@ use Platform\TeamConnectors\Contracts\OutboundChannelService;
 use Platform\TeamConnectors\Models\TeamConnectorChannel;
 use Platform\TeamConnectors\Models\TeamConnectorLog;
 use Platform\TeamConnectors\Models\TeamConnectorMessage;
+use Platform\TeamConnectors\Services\ThreadingService;
 
 /**
  * Versand über Postmark (REST, ohne SDK — bewusst CRM-frei).
@@ -46,6 +47,12 @@ class PostmarkChannelService implements OutboundChannelService
         $htmlBody = (string) ($message['html'] ?? $message['body'] ?? '');
         $textBody = (string) ($message['text'] ?? strip_tags($htmlBody));
 
+        // Thread auflösen und das Korrelations-Token mitschleppen: als
+        // X-Conversation-Token-Header UND als [conv:TOKEN]-Body-Marker.
+        $threading = app(ThreadingService::class);
+        $thread = $threading->startOutbound($channel, $to, $opt['thread_token'] ?? null);
+        [$htmlBody, $textBody] = $threading->embedEmailBodies($htmlBody, $textBody, $thread->token);
+
         $fromName = $this->fromName($channel, $opt);
         $from = $fromName ? "{$fromName} <{$channel->sender_identifier}>" : (string) $channel->sender_identifier;
 
@@ -61,6 +68,7 @@ class PostmarkChannelService implements OutboundChannelService
             'Tag' => $opt['tag'] ?? null,
             'MessageStream' => $opt['message_stream'] ?? null,
             'TrackOpens' => $opt['track_opens'] ?? true,
+            'Headers' => [['Name' => 'X-Conversation-Token', 'Value' => $thread->token]],
         ], fn ($v) => $v !== null);
 
         $response = Http::withHeaders([
@@ -83,6 +91,7 @@ class PostmarkChannelService implements OutboundChannelService
         $mail = TeamConnectorMessage::create([
             'channel_id' => $channel->id,
             'team_id' => $channel->team_id,
+            'thread_id' => $thread->id,
             'direction' => 'outbound',
             'external_id' => $externalId,
             'from_identifier' => $from,
@@ -92,11 +101,13 @@ class PostmarkChannelService implements OutboundChannelService
             'status' => 'sent',
             'sent_at' => now(),
             'created_by_user_id' => ($opt['sender'] ?? null) instanceof User ? $opt['sender']->id : null,
-            'meta' => array_filter(['cc' => $opt['cc'] ?? null, 'bcc' => $opt['bcc'] ?? null]),
+            'meta' => array_filter(['cc' => $opt['cc'] ?? null, 'bcc' => $opt['bcc'] ?? null, 'thread_token' => $thread->token]),
         ]);
 
         TeamConnectorLog::record('message.sent', 'ok', 'E-Mail gesendet', [
             'external_id' => $externalId,
+            'thread_id' => $thread->id,
+            'thread_token' => $thread->token,
         ], ['team_id' => $channel->team_id, 'channel_id' => $channel->id, 'channel_type' => $channel->type, 'recipient' => $to, 'external_id' => $externalId]);
 
         return $mail;
