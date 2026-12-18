@@ -59,6 +59,9 @@
                                 @endif
 
                                 <span class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                                    <x-nx-button variant="ghost" size="sm" wire:click="openEdit({{ $connection->id }})" title="Bearbeiten">
+                                        @svg('heroicon-o-pencil-square', 'w-4 h-4')
+                                    </x-nx-button>
                                     <x-nx-button variant="ghost" size="sm" wire:click="test({{ $connection->id }})"
                                         wire:loading.attr="disabled" wire:target="test" title="Verbindung testen">
                                         @svg('heroicon-o-bolt', 'w-4 h-4')
@@ -156,6 +159,37 @@
             <x-slot name="footer">
                 <div class="flex justify-end gap-3">
                     <x-nx-button variant="ghost" wire:click="closeDomains">Schließen</x-nx-button>
+                </div>
+            </x-slot>
+        </x-nx-modal>
+
+        {{-- Verbindung bearbeiten --}}
+        <x-nx-modal wire:model="showEdit" size="md">
+            <x-slot name="header">Verbindung bearbeiten</x-slot>
+            <div class="space-y-4">
+                <x-nx-input-text name="editName" label="Name" wire:model="editName" required />
+
+                @if($editProvider === 'postmark')
+                    <x-nx-input-text name="editServerToken" label="Server-Token" type="password" wire:model="editServerToken"
+                        hint="Leer lassen = unverändert. Neu setzen, um z. B. auf einen anderen Postmark-Server zu wechseln." />
+                    <x-nx-input-text name="editAccountToken" label="Account-Token" type="password" wire:model="editAccountToken"
+                        hint="Leer lassen = unverändert. Nur für den Domain-Sync." />
+                @elseif($editProvider === 'whatsapp')
+                    <x-nx-input-text name="editPhoneNumberId" label="Phone Number ID" wire:model="editPhoneNumberId"
+                        hint="Leer lassen = unverändert." />
+                    <x-nx-input-text name="editAccessToken" label="Access-Token" type="password" wire:model="editAccessToken"
+                        hint="Leer lassen = unverändert." />
+                @endif
+
+                <x-nx-callout variant="neutral" icon="heroicon-o-lock-closed">
+                    Zugangsdaten werden nie angezeigt. Nur ausgefüllte Felder werden ersetzt;
+                    ein geändertes Token setzt den Prüfstatus zurück (danach bitte testen).
+                </x-nx-callout>
+            </div>
+            <x-slot name="footer">
+                <div class="flex justify-end gap-3">
+                    <x-nx-button variant="ghost" wire:click="closeEdit">Abbrechen</x-nx-button>
+                    <x-nx-button variant="primary" wire:click="saveEdit">Speichern</x-nx-button>
                 </div>
             </x-slot>
         </x-nx-modal>

@@ -37,6 +37,16 @@ class Index extends Component
     public bool $showDomains = false;
     public ?int $domainsConnectionId = null;
 
+    // Bearbeiten-Modal (Name + Tokens tauschen; Token-Felder leer = unverändert)
+    public bool $showEdit = false;
+    public ?int $editId = null;
+    public string $editName = '';
+    public string $editProvider = 'postmark';
+    public string $editServerToken = '';
+    public string $editAccountToken = '';
+    public string $editPhoneNumberId = '';
+    public string $editAccessToken = '';
+
     protected function rules(): array
     {
         return [
@@ -117,6 +127,81 @@ class Index extends Component
     public function closeDomains(): void
     {
         $this->reset(['showDomains', 'domainsConnectionId']);
+    }
+
+    public function openEdit(int $id): void
+    {
+        $connection = $this->teamConnections()->find($id);
+        if (!$connection) {
+            return;
+        }
+
+        $this->editId = $id;
+        $this->editName = (string) $connection->name;
+        $this->editProvider = (string) $connection->provider;
+        $this->reset(['editServerToken', 'editAccountToken', 'editPhoneNumberId', 'editAccessToken']);
+        $this->showEdit = true;
+    }
+
+    public function closeEdit(): void
+    {
+        $this->reset([
+            'showEdit', 'editId',
+            'editServerToken', 'editAccountToken', 'editPhoneNumberId', 'editAccessToken',
+        ]);
+    }
+
+    public function saveEdit(): void
+    {
+        $connection = $this->teamConnections()->find($this->editId);
+        if (!$connection) {
+            return;
+        }
+
+        $this->validate(['editName' => ['required', 'string', 'max:255']]);
+
+        // Bestehende Credentials übernehmen, nur gefüllte Felder ersetzen.
+        $creds = is_array($connection->credentials) ? $connection->credentials : [];
+        $credsChanged = false;
+
+        if ($connection->provider === 'postmark') {
+            if ($this->editServerToken !== '') {
+                $creds['server_token'] = $this->editServerToken;
+                $credsChanged = true;
+            }
+            if ($this->editAccountToken !== '') {
+                $creds['account_token'] = $this->editAccountToken;
+                $credsChanged = true;
+            }
+        } elseif ($connection->provider === 'whatsapp') {
+            if ($this->editPhoneNumberId !== '') {
+                $creds['phone_number_id'] = $this->editPhoneNumberId;
+                $credsChanged = true;
+            }
+            if ($this->editAccessToken !== '') {
+                $creds['access_token'] = $this->editAccessToken;
+                $credsChanged = true;
+            }
+        }
+
+        $connection->name = $this->editName;
+        $connection->credentials = $creds;
+
+        // Token getauscht → Prüfstatus zurücksetzen, damit neu getestet wird.
+        if ($credsChanged) {
+            $connection->status = 'draft';
+            $connection->last_tested_at = null;
+            $connection->last_error = null;
+        }
+
+        $connection->save();
+
+        $this->closeEdit();
+
+        if ($credsChanged) {
+            $this->testMessage = 'Verbindung „' . $connection->name . '" aktualisiert. Bitte einmal testen.';
+            $this->testVariant = 'neutral';
+        }
     }
 
     protected function teamConnections()

@@ -37,12 +37,47 @@ class Index extends Component
     public string $shareMode = 'team'; // team | user
     public ?int $shareUserId = null;
 
+    // Bearbeiten
+    public bool $showEditChannel = false;
+    public ?int $editChannelId = null;
+    public string $editChannelName = '';
+    public string $editSenderIdentifier = '';
+
     protected function typeForProvider(string $provider): string
     {
         return match ($provider) {
             'whatsapp' => 'whatsapp',
             default => 'email',
         };
+    }
+
+    /**
+     * Absender-Guardrail (E-Mail): nur von einer verifizierten Domain senden.
+     * Greift nur, wenn für die Verbindung überhaupt verifizierte Domains bekannt
+     * sind. Liefert den Fehlertext oder null.
+     */
+    protected function senderDomainError(TeamConnectorProviderConnection $connection, string $sender): ?string
+    {
+        if ($this->typeForProvider($connection->provider) !== 'email') {
+            return null;
+        }
+
+        $verified = $connection->domains()
+            ->where('is_verified', true)
+            ->pluck('domain')
+            ->map(fn ($d) => strtolower((string) $d))
+            ->all();
+
+        if (empty($verified)) {
+            return null;
+        }
+
+        $domain = strtolower((string) substr((string) strrchr($sender, '@'), 1));
+        if ($domain === '' || !in_array($domain, $verified, true)) {
+            return 'Absender-Domain ist in dieser Verbindung nicht verifiziert. Verifiziert: ' . implode(', ', $verified);
+        }
+
+        return null;
     }
 
     public function createChannel(): void
@@ -64,23 +99,10 @@ class Index extends Component
             return;
         }
 
-        // Absender-Guardrail (E-Mail): nur von einer verifizierten Domain senden.
-        // Greift nur, wenn für die Verbindung überhaupt verifizierte Domains bekannt sind.
-        if ($this->typeForProvider($connection->provider) === 'email') {
-            $verified = $connection->domains()
-                ->where('is_verified', true)
-                ->pluck('domain')
-                ->map(fn ($d) => strtolower((string) $d))
-                ->all();
+        if ($error = $this->senderDomainError($connection, $this->senderIdentifier)) {
+            $this->addError('senderIdentifier', $error);
 
-            if (!empty($verified)) {
-                $senderDomain = strtolower((string) substr((string) strrchr($this->senderIdentifier, '@'), 1));
-                if ($senderDomain === '' || !in_array($senderDomain, $verified, true)) {
-                    $this->addError('senderIdentifier', 'Absender-Domain ist in dieser Verbindung nicht verifiziert. Verifiziert: ' . implode(', ', $verified));
-
-                    return;
-                }
-            }
+            return;
         }
 
         TeamConnectorChannel::create([
@@ -111,6 +133,55 @@ class Index extends Component
     {
         $channel = $this->ownedChannel($id);
         $channel?->delete();
+    }
+
+    // --- Bearbeiten (nur Owner) ------------------------------------------------
+
+    public function openEditChannel(int $id): void
+    {
+        $channel = $this->ownedChannel($id);
+        if (!$channel) {
+            return;
+        }
+
+        $this->editChannelId = $id;
+        $this->editChannelName = (string) $channel->name;
+        $this->editSenderIdentifier = (string) $channel->sender_identifier;
+        $this->showEditChannel = true;
+    }
+
+    public function closeEditChannel(): void
+    {
+        $this->reset(['showEditChannel', 'editChannelId', 'editChannelName', 'editSenderIdentifier']);
+    }
+
+    public function saveChannelEdit(): void
+    {
+        $channel = $this->ownedChannel($this->editChannelId);
+        if (!$channel) {
+            return;
+        }
+
+        $this->validate([
+            'editChannelName' => ['required', 'string', 'max:255'],
+            'editSenderIdentifier' => ['required', 'string', 'max:255'],
+        ]);
+
+        $connection = TeamConnectorProviderConnection::query()
+            ->where('team_id', $this->currentTeamId())
+            ->find($channel->provider_connection_id);
+
+        if ($connection && $error = $this->senderDomainError($connection, $this->editSenderIdentifier)) {
+            $this->addError('editSenderIdentifier', $error);
+
+            return;
+        }
+
+        $channel->name = $this->editChannelName;
+        $channel->sender_identifier = $this->editSenderIdentifier;
+        $channel->save();
+
+        $this->closeEditChannel();
     }
 
     // --- Bindungen (nur Owner) -------------------------------------------------

@@ -75,6 +75,9 @@
 
                                 @if($channel->created_by_user_id === $currentUserId)
                                     <span class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                                        <x-nx-button variant="ghost" size="sm" wire:click="openEditChannel({{ $channel->id }})" title="Bearbeiten">
+                                            @svg('heroicon-o-pencil-square', 'w-4 h-4')
+                                        </x-nx-button>
                                         <x-nx-button variant="ghost" size="sm" wire:click="openShares({{ $channel->id }})" title="Teilen">
                                             @svg('heroicon-o-user-plus', 'w-4 h-4')
                                         </x-nx-button>
@@ -231,6 +234,22 @@
             <x-slot name="footer">
                 <div class="flex justify-end gap-3">
                     <x-nx-button variant="ghost" wire:click="closeShares">Schließen</x-nx-button>
+                </div>
+            </x-slot>
+        </x-nx-modal>
+
+        {{-- Kanal bearbeiten --}}
+        <x-nx-modal wire:model="showEditChannel" size="md">
+            <x-slot name="header">Kanal bearbeiten</x-slot>
+            <div class="space-y-4">
+                <x-nx-input-text name="editChannelName" label="Name" wire:model="editChannelName" required />
+                <x-nx-input-text name="editSenderIdentifier" label="Absender" wire:model="editSenderIdentifier" required
+                    hint="E-Mail: Absenderadresse · WhatsApp: phone_number_id" />
+            </div>
+            <x-slot name="footer">
+                <div class="flex justify-end gap-3">
+                    <x-nx-button variant="ghost" wire:click="closeEditChannel">Abbrechen</x-nx-button>
+                    <x-nx-button variant="primary" wire:click="saveChannelEdit">Speichern</x-nx-button>
                 </div>
             </x-slot>
         </x-nx-modal>
