@@ -21,6 +21,7 @@
 use Platform\TeamConnectors\Livewire\Channels\Index as ChannelsIndex;
 use Platform\TeamConnectors\Livewire\Connections\Index as ConnectionsIndex;
 use Platform\TeamConnectors\Livewire\Dashboard;
+use Platform\TeamConnectors\Livewire\Logs\Index as LogsIndex;
 use Platform\TeamConnectors\Livewire\Showcase;
 
 /**
@@ -39,6 +40,11 @@ Route::get('/connections', ConnectionsIndex::class)->name('team-connectors.conne
  * Kanäle — Sendekanäle und ihre Bindungen verwalten
  */
 Route::get('/channels', ChannelsIndex::class)->name('team-connectors.channels.index');
+
+/**
+ * Aktivität / Log — technisches Protokoll (Versand, Empfang, Fehler)
+ */
+Route::get('/logs', LogsIndex::class)->name('team-connectors.logs.index');
 
 /**
  * nx-Showcase Route

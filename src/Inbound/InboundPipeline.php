@@ -5,6 +5,7 @@ namespace Platform\TeamConnectors\Inbound;
 use Illuminate\Support\Facades\Log;
 use Platform\TeamConnectors\Models\TeamConnectorChannel;
 use Platform\TeamConnectors\Models\TeamConnectorInboundEvent;
+use Platform\TeamConnectors\Models\TeamConnectorLog;
 use Platform\TeamConnectors\Models\TeamConnectorMessage;
 use Platform\TeamConnectors\Registry\InboundConsumerRegistry;
 use Platform\TeamConnectors\Registry\InboundEnricherRegistry;
@@ -98,6 +99,20 @@ class InboundPipeline
                 'status' => 'received',
                 'received_at' => now(),
             ]);
+
+            TeamConnectorLog::record('message.received', 'ok', 'Nachricht empfangen', [
+                'from' => $ctx->from,
+                'subject' => $ctx->subject,
+                'consumer_key' => $ctx->consumerKey,
+                'bound' => $ctx->isBound(),
+            ], [
+                'team_id' => $channel->team_id,
+                'channel_id' => $channel->id,
+                'channel_type' => $ctx->channelType,
+                'recipient' => $ctx->to,
+                'external_id' => $ctx->externalId,
+                'source' => $provider,
+            ]);
         }
 
         // 5) Trigger — Dispatch an den gebundenen Konsumenten.
@@ -113,6 +128,18 @@ class InboundPipeline
             Log::error('TeamConnectors: Inbound-Dispatch fehlgeschlagen', [
                 'event_id' => $event->id,
                 'error' => $e->getMessage(),
+            ]);
+
+            TeamConnectorLog::record('trigger.failed', 'error', 'Inbound-Dispatch fehlgeschlagen', [
+                'event_id' => $event->id,
+                'consumer_key' => $ctx->consumerKey,
+                'error' => $e->getMessage(),
+            ], [
+                'team_id' => $channel?->team_id,
+                'channel_id' => $channel?->id,
+                'channel_type' => $ctx->channelType,
+                'external_id' => $ctx->externalId,
+                'source' => $provider,
             ]);
         }
 

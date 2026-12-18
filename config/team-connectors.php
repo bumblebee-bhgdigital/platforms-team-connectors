@@ -96,6 +96,11 @@ return [
                     'icon'  => 'heroicon-o-signal',
                 ],
                 [
+                    'label' => 'Aktivität',
+                    'route' => 'team-connectors.logs.index',
+                    'icon'  => 'heroicon-o-queue-list',
+                ],
+                [
                     'label' => 'nx-Showcase',
                     'route' => 'team-connectors.showcase',
                     'icon'  => 'heroicon-o-swatch',
