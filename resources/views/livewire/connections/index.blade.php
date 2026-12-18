@@ -1,6 +1,6 @@
 {{--
     Team Connectors — Verbindungen (nx)
-    Provider-Zugänge des Teams. Credentials verschlüsselt. Keine inneren Sidebars.
+    Provider-Zugänge des Teams: anlegen, testen (mit Postmark-Domain-Sync), löschen.
 --}}
 
 <x-ui-page>
@@ -21,8 +21,14 @@
     </x-slot>
 
     <x-ui-page-container width="contained" spacing="space-y-6">
+        @if($testMessage)
+            <x-nx-callout :variant="$testVariant" :icon="$testVariant === 'success' ? 'heroicon-o-check-circle' : 'heroicon-o-x-circle'">
+                {{ $testMessage }}
+            </x-nx-callout>
+        @endif
+
         <x-nx-section icon="heroicon-o-link" title="Verbindungen" :hint="$connections->count()"
-                      description="Team-besessene Zugänge zu Postmark (E-Mail) und WhatsApp. Credentials werden verschlüsselt gespeichert und nie wieder angezeigt.">
+                      description="Team-besessene Zugänge zu Postmark (E-Mail) und WhatsApp. Credentials verschlüsselt. „Testen" prüft live und synct bei Postmark die Sende-Domains.">
             @if($connections->isEmpty())
                 <x-nx-card>
                     <x-nx-empty icon="heroicon-o-link">
@@ -41,7 +47,7 @@
                         <x-nx-list-item class="group"
                             :icon="$connection->provider === 'whatsapp' ? 'heroicon-o-chat-bubble-left-right' : 'heroicon-o-envelope'"
                             :title="$connection->name"
-                            :subtitle="ucfirst($connection->provider)"
+                            :subtitle="ucfirst($connection->provider) . ($connection->provider === 'postmark' ? ' · ' . $connection->domains_count . ' Domain(s)' : '')"
                             :meta="$connection->channels_count . ' ' . ($connection->channels_count === 1 ? 'Kanal' : 'Kanäle')">
                             <x-slot name="trailing">
                                 @if($connection->status === 'active')
@@ -49,12 +55,22 @@
                                 @elseif($connection->status === 'error')
                                     <x-nx-badge variant="danger" dot>Fehler</x-nx-badge>
                                 @else
-                                    <x-nx-badge variant="neutral" dot>Entwurf</x-nx-badge>
+                                    <x-nx-badge variant="neutral" dot>ungeprüft</x-nx-badge>
                                 @endif
-                                <span class="opacity-0 transition-opacity group-hover:opacity-100">
+
+                                <span class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                                    <x-nx-button variant="ghost" size="sm" wire:click="test({{ $connection->id }})"
+                                        wire:loading.attr="disabled" wire:target="test" title="Verbindung testen">
+                                        @svg('heroicon-o-bolt', 'w-4 h-4')
+                                    </x-nx-button>
+                                    @if($connection->provider === 'postmark')
+                                        <x-nx-button variant="ghost" size="sm" wire:click="openDomains({{ $connection->id }})" title="Domains">
+                                            @svg('heroicon-o-globe-alt', 'w-4 h-4')
+                                        </x-nx-button>
+                                    @endif
                                     <x-nx-button variant="ghost" size="sm"
                                         wire:click="delete({{ $connection->id }})"
-                                        wire:confirm="Verbindung „{{ $connection->name }}“ wirklich löschen? Zugehörige Kanäle werden mitgelöscht.">
+                                        wire:confirm="Verbindung „{{ $connection->name }}“ wirklich löschen? Zugehörige Kanäle werden mitgelöscht." title="Löschen">
                                         @svg('heroicon-o-trash', 'w-4 h-4')
                                     </x-nx-button>
                                 </span>
@@ -65,6 +81,7 @@
             @endif
         </x-nx-section>
 
+        {{-- Verbindung anlegen --}}
         <x-nx-modal wire:model="showCreate" size="md">
             <x-slot name="header">Verbindung anlegen</x-slot>
             <div class="space-y-4">
@@ -79,7 +96,9 @@
 
                 @if($provider === 'postmark')
                     <x-nx-input-text name="serverToken" label="Server-Token" type="password" wire:model="serverToken" required
-                        hint="Postmark → Server → API Tokens" />
+                        hint="Postmark → Server → API Tokens (für Versand)" />
+                    <x-nx-input-text name="accountToken" label="Account-Token (optional)" type="password" wire:model="accountToken"
+                        hint="Postmark → Account → API Tokens — nur für den Domain-Sync" />
                 @elseif($provider === 'whatsapp')
                     <x-nx-input-text name="phoneNumberId" label="Phone Number ID" wire:model="phoneNumberId" required
                         hint="Meta → WhatsApp → API Setup" />
@@ -87,13 +106,56 @@
                 @endif
 
                 <x-nx-callout variant="neutral" icon="heroicon-o-lock-closed">
-                    Credentials werden verschlüsselt gespeichert und nicht wieder angezeigt.
+                    Credentials werden verschlüsselt gespeichert und nicht wieder angezeigt. Nach dem
+                    Anlegen die Verbindung einmal <strong>testen</strong>.
                 </x-nx-callout>
             </div>
             <x-slot name="footer">
                 <div class="flex justify-end gap-3">
                     <x-nx-button variant="ghost" wire:click="$set('showCreate', false)">Abbrechen</x-nx-button>
                     <x-nx-button variant="primary" wire:click="create">Speichern</x-nx-button>
+                </div>
+            </x-slot>
+        </x-nx-modal>
+
+        {{-- Domains --}}
+        <x-nx-modal wire:model="showDomains" size="md">
+            <x-slot name="header">Domains{{ $domainsConnection ? ' — ' . $domainsConnection->name : '' }}</x-slot>
+            @if($domainsConnection)
+                <div class="space-y-4">
+                    <p class="text-sm text-[color:var(--nx-muted)]">
+                        Verifizierte Sende-Domains dieser Verbindung. Ein E-Mail-Kanal darf nur von
+                        einer verifizierten Domain senden. Domains werden beim Testen aus Postmark
+                        synchronisiert (Account-Token nötig).
+                    </p>
+
+                    @if($domainsConnection->domains->isNotEmpty())
+                        <x-nx-card flush class="divide-y divide-[color:var(--nx-line)]">
+                            @foreach($domainsConnection->domains as $domain)
+                                <x-nx-list-item icon="heroicon-o-globe-alt"
+                                    :title="$domain->domain"
+                                    :subtitle="$domain->purpose">
+                                    <x-slot name="trailing">
+                                        @if($domain->is_verified)
+                                            <x-nx-badge variant="success" dot>verifiziert</x-nx-badge>
+                                        @else
+                                            <x-nx-badge variant="warning" dot>unverifiziert</x-nx-badge>
+                                        @endif
+                                    </x-slot>
+                                </x-nx-list-item>
+                            @endforeach
+                        </x-nx-card>
+                    @else
+                        <x-nx-callout variant="neutral" icon="heroicon-o-globe-alt">
+                            Noch keine Domains. Verbindung testen (mit Account-Token), um sie aus
+                            Postmark zu synchronisieren.
+                        </x-nx-callout>
+                    @endif
+                </div>
+            @endif
+            <x-slot name="footer">
+                <div class="flex justify-end gap-3">
+                    <x-nx-button variant="ghost" wire:click="closeDomains">Schließen</x-nx-button>
                 </div>
             </x-slot>
         </x-nx-modal>

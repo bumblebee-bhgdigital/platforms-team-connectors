@@ -53,6 +53,25 @@ class Index extends Component
             return;
         }
 
+        // Absender-Guardrail (E-Mail): nur von einer verifizierten Domain senden.
+        // Greift nur, wenn für die Verbindung überhaupt verifizierte Domains bekannt sind.
+        if ($this->typeForProvider($connection->provider) === 'email') {
+            $verified = $connection->domains()
+                ->where('is_verified', true)
+                ->pluck('domain')
+                ->map(fn ($d) => strtolower((string) $d))
+                ->all();
+
+            if (!empty($verified)) {
+                $senderDomain = strtolower((string) substr((string) strrchr($this->senderIdentifier, '@'), 1));
+                if ($senderDomain === '' || !in_array($senderDomain, $verified, true)) {
+                    $this->addError('senderIdentifier', 'Absender-Domain ist in dieser Verbindung nicht verifiziert. Verifiziert: ' . implode(', ', $verified));
+
+                    return;
+                }
+            }
+        }
+
         TeamConnectorChannel::create([
             'provider_connection_id' => $connection->id,
             'team_id' => $teamId,

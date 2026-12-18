@@ -61,4 +61,9 @@ class TeamConnectorProviderConnection extends Model
     {
         return $this->hasMany(TeamConnectorChannel::class, 'provider_connection_id');
     }
+
+    public function domains(): HasMany
+    {
+        return $this->hasMany(TeamConnectorProviderConnectionDomain::class, 'provider_connection_id');
+    }
 }

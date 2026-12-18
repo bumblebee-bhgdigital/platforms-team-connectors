@@ -5,12 +5,14 @@ namespace Platform\TeamConnectors\Livewire\Connections;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 use Platform\TeamConnectors\Models\TeamConnectorProviderConnection;
+use Platform\TeamConnectors\Services\ConnectionTestService;
 
 /**
- * Verwaltung der Provider-Verbindungen eines Teams (anlegen, löschen).
+ * Verwaltung der Provider-Verbindungen eines Teams (anlegen, testen, löschen).
  *
  * Credentials werden verschlüsselt abgelegt (EncryptedJson) und nie wieder
- * angezeigt.
+ * angezeigt. „Testen" prüft live gegen die Anbieter-API und synct bei Postmark
+ * (mit Account-Token) die Sende-Domains.
  */
 class Index extends Component
 {
@@ -21,10 +23,19 @@ class Index extends Component
 
     // Postmark
     public string $serverToken = '';
+    public string $accountToken = ''; // optional, nur für Domain-Sync
 
     // WhatsApp
     public string $phoneNumberId = '';
     public string $accessToken = '';
+
+    // Testergebnis (Callout)
+    public ?string $testMessage = null;
+    public string $testVariant = 'neutral';
+
+    // Domains-Modal
+    public bool $showDomains = false;
+    public ?int $domainsConnectionId = null;
 
     protected function rules(): array
     {
@@ -49,7 +60,10 @@ class Index extends Component
         }
 
         $credentials = match ($this->provider) {
-            'postmark' => ['server_token' => $this->serverToken],
+            'postmark' => array_filter([
+                'server_token' => $this->serverToken,
+                'account_token' => $this->accountToken ?: null,
+            ], fn ($v) => $v !== null && $v !== ''),
             'whatsapp' => ['phone_number_id' => $this->phoneNumberId, 'access_token' => $this->accessToken],
             default => [],
         };
@@ -63,32 +77,70 @@ class Index extends Component
             'credentials' => $credentials,
         ]);
 
-        $this->reset(['name', 'serverToken', 'phoneNumberId', 'accessToken', 'showCreate']);
+        $this->reset(['name', 'serverToken', 'accountToken', 'phoneNumberId', 'accessToken', 'showCreate']);
         $this->provider = 'postmark';
+    }
+
+    public function test(int $id): void
+    {
+        $connection = $this->teamConnections()->find($id);
+        if (!$connection) {
+            return;
+        }
+
+        $result = app(ConnectionTestService::class)->test($connection);
+
+        if ($result['ok']) {
+            $parts = ['Verbindung „' . $connection->name . '" ist aktiv.'];
+            if (($result['domain_sync'] ?? false)) {
+                $parts[] = ($result['domains_synced'] ?? 0) . ' Domain(s) synchronisiert.';
+            }
+            $this->testMessage = implode(' ', $parts);
+            $this->testVariant = 'success';
+        } else {
+            $this->testMessage = 'Test fehlgeschlagen: ' . ($result['error'] ?? 'unbekannt');
+            $this->testVariant = 'danger';
+        }
     }
 
     public function delete(int $id): void
     {
+        $this->teamConnections()->whereKey($id)->delete();
+    }
+
+    public function openDomains(int $id): void
+    {
+        $this->domainsConnectionId = $id;
+        $this->showDomains = true;
+    }
+
+    public function closeDomains(): void
+    {
+        $this->reset(['showDomains', 'domainsConnectionId']);
+    }
+
+    protected function teamConnections()
+    {
         $teamId = (int) (Auth::user()?->currentTeam?->id ?? 0);
 
-        TeamConnectorProviderConnection::query()
-            ->where('team_id', $teamId)
-            ->whereKey($id)
-            ->delete();
+        return TeamConnectorProviderConnection::query()->where('team_id', $teamId);
     }
 
     public function render()
     {
-        $teamId = (int) (Auth::user()?->currentTeam?->id ?? 0);
-
-        $connections = TeamConnectorProviderConnection::query()
-            ->where('team_id', $teamId)
-            ->withCount('channels')
+        $connections = $this->teamConnections()
+            ->withCount(['channels', 'domains'])
             ->orderBy('provider')
             ->get();
 
+        $domainsConnection = $this->domainsConnectionId
+            ? $connections->firstWhere('id', $this->domainsConnectionId)
+            : null;
+        $domainsConnection?->loadMissing('domains');
+
         return view('team-connectors::livewire.connections.index', [
             'connections' => $connections,
+            'domainsConnection' => $domainsConnection,
         ])->layout('platform::layouts.app');
     }
 }
