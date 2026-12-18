@@ -28,7 +28,7 @@
         @endif
 
         <x-nx-section icon="heroicon-o-link" title="Verbindungen" :hint="$connections->count()"
-                      description="Team-besessene Zugänge zu Postmark (E-Mail) und WhatsApp. Credentials verschlüsselt. „Testen" prüft live und synct bei Postmark die Sende-Domains.">
+                      description="Team-besessene Zugänge zu Postmark (E-Mail) und WhatsApp. Credentials verschlüsselt. „Testen“ prüft live und synct bei Postmark die Sende-Domains.">
             @if($connections->isEmpty())
                 <x-nx-card>
                     <x-nx-empty icon="heroicon-o-link">
