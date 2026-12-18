@@ -3,6 +3,7 @@
 namespace Platform\TeamConnectors\Livewire\Channels;
 
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Platform\TeamConnectors\Models\TeamConnectorChannel;
 use Platform\TeamConnectors\Models\TeamConnectorProviderConnection;
@@ -80,6 +81,21 @@ class Index extends Component
         return null;
     }
 
+    /**
+     * Eindeutigkeit des Absenders je Team+Typ — nur unter lebenden Zeilen,
+     * damit gelöschte (soft-deleted) Absenderadressen wieder frei sind.
+     */
+    protected function uniqueSenderRule(string $type, ?int $ignoreId)
+    {
+        $rule = Rule::unique('team_connector_channels', 'sender_identifier')
+            ->where(fn ($q) => $q
+                ->where('team_id', $this->currentTeamId())
+                ->where('type', $type)
+                ->whereNull('deleted_at'));
+
+        return $ignoreId ? $rule->ignore($ignoreId) : $rule;
+    }
+
     public function createChannel(): void
     {
         $this->validate([
@@ -105,11 +121,17 @@ class Index extends Component
             return;
         }
 
+        $type = $this->typeForProvider($connection->provider);
+
+        $this->validate([
+            'senderIdentifier' => ['required', 'string', 'max:255', $this->uniqueSenderRule($type, null)],
+        ]);
+
         TeamConnectorChannel::create([
             'provider_connection_id' => $connection->id,
             'team_id' => $teamId,
             'created_by_user_id' => Auth::id(),
-            'type' => $this->typeForProvider($connection->provider),
+            'type' => $type,
             'provider' => $connection->provider,
             'name' => $this->channelName,
             'sender_identifier' => $this->senderIdentifier,
@@ -164,7 +186,7 @@ class Index extends Component
 
         $this->validate([
             'editChannelName' => ['required', 'string', 'max:255'],
-            'editSenderIdentifier' => ['required', 'string', 'max:255'],
+            'editSenderIdentifier' => ['required', 'string', 'max:255', $this->uniqueSenderRule($channel->type, $channel->id)],
         ]);
 
         $connection = TeamConnectorProviderConnection::query()
